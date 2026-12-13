@@ -235,7 +235,7 @@ The binary and container enable all of them. A host that reads local files
 needs none:
 
 ```toml
-murklet = { git = "https://github.com/guttenbergovitz/murklet", tag = "vX.Y.Z", default-features = false }
+murklet = { git = "https://github.com/guttenbergovitz/murklet", tag = "v0.10.0", default-features = false }
 ```
 
 Without a feature, enabling its origin in the configuration fails at

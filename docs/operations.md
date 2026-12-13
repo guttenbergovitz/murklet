@@ -13,7 +13,7 @@ docker run --rm -p 9876:9876 \
   guttenbergovitz/murklet:latest
 ```
 
-Pin a specific release tag (for example `guttenbergovitz/murklet:0.9.7`) in production. To build locally instead:
+Pin a specific release tag (for example `guttenbergovitz/murklet:0.10.0`) in production. To build locally instead:
 
 ```bash
 docker build -t murklet:local .          # or: task docker:build
