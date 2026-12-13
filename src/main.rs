@@ -3,15 +3,9 @@
 use std::env;
 use std::path::PathBuf;
 use std::process::ExitCode;
-use std::sync::Arc;
-use std::time::Duration;
 
-use murklet::cache::FsCache;
-use murklet::engine::WatermarkRegistry;
-use murklet::http::{
-    AppState, PolicyTestSuite, build_router, explain_load_request, run_policy_test_suite,
-};
-use murklet::origin::{HttpOrigin, LocalFsOrigin, S3Origin};
+use murklet::Murklet;
+use murklet::http::{PolicyTestSuite, explain_load_request, run_policy_test_suite};
 use murklet::policy::{LogFormatConfig, MurkletConfig};
 use tracing_subscriber::EnvFilter;
 
@@ -118,93 +112,8 @@ async fn run() -> Result<ExitCode, Box<dyn std::error::Error>> {
 }
 
 async fn serve(config: MurkletConfig) -> Result<(), Box<dyn std::error::Error>> {
-    let local_origin = if config.origins.local.enabled {
-        Some(LocalFsOrigin::new(
-            &config.origins.local.root,
-            config.limits.max_input_bytes,
-        )?)
-    } else {
-        None
-    };
-
-    let http_origin = config
-        .http_origin_config()
-        .map(HttpOrigin::new)
-        .transpose()?;
-
-    let s3_origin = config.s3_origin_config()?.map(S3Origin::new).transpose()?;
-
-    let cache = FsCache::new(&config.cache.dir, config.cache.max_entry_bytes)?
-        .with_max_total_bytes(config.cache.max_total_bytes)
-        .with_ttl(config.cache.ttl_secs.map(Duration::from_secs));
-
-    let source_cache = if config.cache.source.enabled {
-        Some(
-            FsCache::new(&config.cache.source.dir, config.limits.max_input_bytes)?
-                .with_max_total_bytes(config.cache.source.max_total_bytes)
-                .with_ttl(config.cache.source.ttl_secs.map(Duration::from_secs)),
-        )
-    } else {
-        None
-    };
-
-    let needs_variant_sweep =
-        config.cache.max_total_bytes.is_some() || config.cache.ttl_secs.is_some();
-    let needs_source_sweep = source_cache.is_some()
-        && (config.cache.source.max_total_bytes.is_some()
-            || config.cache.source.ttl_secs.is_some());
-
-    let sweeper = if needs_variant_sweep || needs_source_sweep {
-        let variant_handle = needs_variant_sweep.then(|| cache.clone());
-        let source_handle = needs_source_sweep.then(|| source_cache.clone()).flatten();
-        let interval = Duration::from_secs(config.cache.sweep_interval_secs);
-        Some(tokio::spawn(async move {
-            let mut ticker = tokio::time::interval(interval);
-            loop {
-                ticker.tick().await;
-                if let Some(vc) = variant_handle.clone() {
-                    run_eviction_sweep("variant", vc).await;
-                }
-                if let Some(sc) = source_handle.clone() {
-                    run_eviction_sweep("source", sc).await;
-                }
-            }
-        }))
-    } else {
-        None
-    };
-
-    let request_signer = config.request_signer()?;
-    let presets = config.preset_registry()?;
-    let origin_policies = config.origin_policies()?;
-    let engine_limits = config.engine_limits();
-    let watermarks = WatermarkRegistry::load_from_paths(&config.watermarks, &engine_limits)?;
-
-    let mut state = AppState::from_parts(local_origin, http_origin, cache)
-        .with_max_concurrent_transforms(config.limits.max_concurrent_transforms)
-        .with_max_concurrent_fetches(config.limits.max_concurrent_fetches)
-        .with_max_pending_transforms(config.limits.max_pending_transforms)
-        .with_max_in_flight_source_bytes(config.limits.max_in_flight_source_bytes)
-        .with_origin_policies(origin_policies);
-    if let Some(s3) = s3_origin {
-        state = state.with_s3_origin(s3);
-    }
-    if let Some(sc) = source_cache {
-        state = state.with_source_cache(sc);
-    }
-    state.engine_limits = engine_limits;
-    state.max_target_dimension = config.limits.max_target_dimension;
-    state.transform_queue_timeout = Duration::from_secs(config.limits.transform_queue_timeout_secs);
-    state.cache_control = config.server.cache_control;
-    state.accept_negotiation = config.server.accept_negotiation;
-    state.metrics_enabled = config.server.metrics_enabled;
-    state.cleanup_token = config.server.cleanup_token;
-    state.request_signer = request_signer;
-    state.presets = presets;
-    state.watermarks = watermarks;
-    state.diagnostic_headers = config.server.diagnostic_headers;
-
-    let app = build_router(Arc::new(state));
+    let service = Murklet::from_config(&config)?;
+    let sweeper = service.spawn_eviction_sweep();
     let listener = tokio::net::TcpListener::bind(config.server.bind).await?;
     tracing::info!(
         bind = %config.server.bind,
@@ -217,7 +126,7 @@ async fn serve(config: MurkletConfig) -> Result<(), Box<dyn std::error::Error>> 
         "murklet server listening"
     );
 
-    axum::serve(listener, app)
+    axum::serve(listener, service.router())
         .with_graceful_shutdown(shutdown_signal())
         .await?;
 
@@ -226,30 +135,6 @@ async fn serve(config: MurkletConfig) -> Result<(), Box<dyn std::error::Error>> 
     }
 
     Ok(())
-}
-
-async fn run_eviction_sweep(label: &'static str, cache: FsCache) {
-    match tokio::task::spawn_blocking(move || cache.evict()).await {
-        Ok(Ok(report)) => {
-            if report.expired_removed > 0 || report.evicted_for_size > 0 {
-                tracing::info!(
-                    cache = label,
-                    expired_removed = report.expired_removed,
-                    evicted_for_size = report.evicted_for_size,
-                    freed_bytes = report.freed_bytes,
-                    remaining_entries = report.remaining_entries,
-                    remaining_bytes = report.remaining_bytes,
-                    "cache eviction sweep completed"
-                );
-            }
-        }
-        Ok(Err(err)) => {
-            tracing::warn!(cache = label, error = %err, "cache eviction sweep failed");
-        }
-        Err(err) => {
-            tracing::warn!(cache = label, error = %err, "cache eviction task panicked");
-        }
-    }
 }
 
 fn init_tracing(format: LogFormatConfig) {

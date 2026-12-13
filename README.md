@@ -218,6 +218,34 @@ Rust is an implementation choice, not a substitute for architectural discipline 
 
 Murklet is not a digital asset manager, browser image editor, image generation service, generic API gateway, mandatory distributed platform, or governance dashboard disguised as an image proxy.
 
+## Embedding in a Rust application
+
+Murklet can run inside another Rust service instead of as a separate proxy
+([ADR 0005](docs/adr/0005-embedding-api-for-host-applications.md)). Build the
+service from configuration text and serve variants from your own routes:
+
+```rust
+use axum::http::HeaderMap;
+use murklet::{Murklet, policy::MurkletConfig};
+
+let config = MurkletConfig::from_toml_str(&std::fs::read_to_string("murklet.toml")?)?;
+let murklet = Murklet::from_config(&config)?;
+let _sweeper = murklet.spawn_eviction_sweep();
+
+// In a request handler: the response is the one `GET /load` returns.
+let response = murklet
+    .load("url=media/harbour.png&preset=card&gravity=fp:0.3:0.6", &request_headers)
+    .await;
+
+// After replacing or deleting an original:
+murklet.purge("media/harbour.png").await?;
+```
+
+`Murklet`, `BuildError` and `CacheOperationError` are the stable host
+surface; the other public modules may change in minor releases. Hosts that
+add a per-image focal point to presets should keep Murklet behind their own
+routes and leave `presets_only` off, because it also forbids `gravity`.
+
 ## Quickstart
 
 Requires Rust 1.88+ (edition 2024; the code uses `let` chains). If you have [Task](https://taskfile.dev/) installed, common development workflows are available in [Taskfile.yml](Taskfile.yml):

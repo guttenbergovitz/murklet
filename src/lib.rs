@@ -10,6 +10,11 @@
 //! - [`cache`] — variant storage, canonical key indexing, invalidation epochs, and request coalescing.
 //! - [`application`] — load, fetch, transform, cache, and invalidation orchestration.
 //! - [`http`] — transport layer: request parsing, response headers, and status mapping.
+//! - [`service`] — the embedding facade for host applications (ADR 0005).
+//!
+//! Hosts should depend on [`Murklet`] and the types it names; they follow
+//! semantic versioning. The other modules are public for tests and inspection and may
+//! change in minor releases.
 
 pub mod application;
 pub mod cache;
@@ -18,3 +23,6 @@ pub mod engine;
 pub mod http;
 pub mod origin;
 pub mod policy;
+pub mod service;
+
+pub use service::{BuildError, CacheOperationError, Murklet};

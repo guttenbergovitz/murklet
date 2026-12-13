@@ -21,4 +21,4 @@ pub use policy_test::{
     run_policy_test_suite,
 };
 pub use query::{ParsedLoadRequest, RawLoadQuery, parse_load_query, parse_load_query_with_presets};
-pub use router::{AppState, DEFAULT_CACHE_CONTROL, build_router};
+pub use router::{AppState, DEFAULT_CACHE_CONTROL, build_router, serve_load};
