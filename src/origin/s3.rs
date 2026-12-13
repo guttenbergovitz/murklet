@@ -8,14 +8,19 @@ use std::fmt::Write as _;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use hmac::{Hmac, Mac};
+#[cfg(feature = "s3")]
 use reqwest::Client;
+#[cfg(feature = "s3")]
 use reqwest::redirect::Policy;
 use sha2::{Digest, Sha256};
+#[cfg(feature = "s3")]
 use url::Url;
 
+#[cfg(feature = "s3")]
 use crate::origin::budget::ByteReservation;
 use crate::origin::error::OriginError;
 use crate::origin::http::{DEFAULT_CONNECT_TIMEOUT, DEFAULT_FETCH_TIMEOUT};
+#[cfg(feature = "s3")]
 use crate::origin::local::FetchedImage;
 
 type HmacSha256 = Hmac<Sha256>;
@@ -84,6 +89,7 @@ impl S3OriginConfig {
 }
 
 /// Origin adapter fetching image objects from an S3-compatible bucket.
+#[cfg(feature = "s3")]
 #[derive(Debug, Clone)]
 pub struct S3Origin {
     client: Client,
@@ -96,6 +102,7 @@ pub struct S3Origin {
     max_bytes: usize,
 }
 
+#[cfg(feature = "s3")]
 impl S3Origin {
     /// Builds a new [`S3Origin`] from validated configuration.
     ///
@@ -346,6 +353,38 @@ impl S3Origin {
     }
 }
 
+/// Placeholder used when Murklet is built without the `s3` feature; see
+/// the HTTP origin placeholder.
+#[cfg(not(feature = "s3"))]
+#[derive(Debug, Clone)]
+pub enum S3Origin {}
+
+#[cfg(not(feature = "s3"))]
+impl S3Origin {
+    /// Always fails: this build has no S3 client.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`OriginError::FeatureDisabled`].
+    pub fn new(_config: S3OriginConfig) -> Result<Self, OriginError> {
+        Err(OriginError::FeatureDisabled("s3"))
+    }
+
+    /// Unreachable: no value of this type exists.
+    ///
+    /// # Errors
+    ///
+    /// Never returns.
+    #[allow(clippy::unused_async)]
+    pub async fn fetch_with_budget(
+        &self,
+        _raw_source: &str,
+        _reservation: &mut crate::origin::budget::ByteReservation,
+    ) -> Result<crate::origin::local::FetchedImage, OriginError> {
+        match *self {}
+    }
+}
+
 /// Strips an optional `s3://` scheme prefix and validates the object key lexically.
 ///
 /// # Errors
@@ -437,6 +476,7 @@ fn encode_hex(bytes: &[u8]) -> String {
     out
 }
 
+#[cfg_attr(not(feature = "s3"), allow(dead_code))]
 fn encode_s3_key_path(key: &str) -> String {
     key.split('/')
         .map(encode_uri_segment)
@@ -445,6 +485,7 @@ fn encode_s3_key_path(key: &str) -> String {
 }
 
 /// Percent-encodes a single URI path segment per AWS `SigV4` (RFC 3986 unreserved set).
+#[cfg_attr(not(feature = "s3"), allow(dead_code))]
 fn encode_uri_segment(segment: &str) -> String {
     let mut out = String::with_capacity(segment.len());
     for byte in segment.bytes() {
@@ -459,6 +500,7 @@ fn encode_uri_segment(segment: &str) -> String {
 
 /// Formats a [`SystemTime`] into AWS `SigV4` `(YYYYMMDDTHHMMSSZ, YYYYMMDD)` UTC strings
 /// using Howard Hinnant's civil-from-days algorithm (zero external date crates).
+#[cfg_attr(not(feature = "s3"), allow(dead_code))]
 fn format_amz_timestamps(now: SystemTime) -> (String, String) {
     let secs = now.duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs());
 

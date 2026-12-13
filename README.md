@@ -58,7 +58,7 @@ Murklet is not tied to S3. The origin interface supports different source types 
 
 - **Origin isolation:** Deny-by-default remote origins, strict host allowlists (`exact` and `*.domain`), and optional constant-time HMAC-SHA256 request signing (`server.signing_secret` + `murklet sign`).
 - **SSRF and path-traversal defences:** IPv4, IPv6, IPv4-mapped, and NAT64 private/loopback/link-local/metadata range blocking, DNS IP pinning across redirects, and canonicalised filesystem containment.
-- **Decompression-bomb and resource guards:** Header-level source dimension and decoded-pixel checks before allocation, bounded streaming reads (`max_input_bytes`), and four-stage backpressure — pending cache-miss admission (`max_pending_transforms`), origin fetch concurrency (`max_concurrent_fetches`), pre-allocation and deadlock-free streaming raw source payload budget (`max_in_flight_source_bytes`, covering raw source bytes only rather than total process RSS, while decoded pixel memory is bounded by `max_concurrent_transforms` × `max_decoded_pixels`), and cancellation-safe CPU transform concurrency (`max_concurrent_transforms`) bound to `spawn_blocking` lifetime — returning `503 Service Unavailable` with `Retry-After` (see [ADR 0004](docs/adr/0004-resource-isolation-and-invalidation-semantics.md)).
+- **Decompression-bomb and resource guards:** Header-level source dimension and decoded-pixel checks before allocation, bounded streaming reads (`max_input_bytes`), and four-stage backpressure — pending cache-miss admission (`max_pending_transforms`), origin fetch concurrency (`max_concurrent_fetches`), pre-allocation and deadlock-free streaming raw source payload budget (`max_in_flight_source_bytes`, covering raw source bytes only rather than total process RSS, while decoded pixel memory is bounded by `max_concurrent_transforms` × `max_decoded_pixels`), and cancellation-safe CPU transform concurrency (`max_concurrent_transforms`) bound to `spawn_blocking` lifetime — returning `503 Service Unavailable` with `Retry-After` (see [ADR 0004](docs/adr/0004-resource-isolation-and-invalidation-semantics.md), proposed [ADR 0005](docs/adr/0005-embedding-api-for-host-applications.md)).
 - **Memory safety:** `#![forbid(unsafe_code)]` across the crate and a pure-Rust default image pipeline (see [ADR 0001](docs/adr/0001-pure-rust-static-image-engine.md)).
 
 ### Policies, verification, and observability
@@ -212,11 +212,60 @@ Rust is an implementation choice, not a substitute for architectural discipline 
 | **0.7 — Resource isolation, invalidation epochs & architecture** | Released | Cache error metrics (`murklet_cache_errors_total`), bounded fetch/pending/memory limits (`max_concurrent_fetches`, `max_pending_transforms`, `max_in_flight_source_bytes`), linearisable `InvalidationTracker` epochs against purge-vs-write races, `application::load` orchestration split, and `cache_evict` Criterion benchmarks. |
 | **0.8 — Pressure observability, stress & fuzz hardening** | Released | Backpressure rejection counters (`murklet_backpressure_rejections_total`), live in-flight fetch/byte gauges, reproducible pressure stress tests (`task stress`), deterministic boundary-fuzz tests (`tests/boundary_fuzz.rs`), SSRF backslash/control-char hardening, cancellation-safe `spawn_blocking` permits, accurate CPU transform duration histogram, and [ADR 0004](docs/adr/0004-resource-isolation-and-invalidation-semantics.md). |
 | **0.9 — Pre-allocation streaming memory budgets** | Released | `ByteBudget` / `ByteReservation` enforced before buffer pre-allocation and incrementally per streamed HTTP/S3/local chunk, chunked slow-HTTP abort verification, mixed cancellation/overload stress suite, and explicit purge contract. |
-| **0.10+ — Interoperability & telemetry** | Planned | Optional path-based URL routes, OpenTelemetry trace export, migration ergonomics for established proxy URL formats, and comparative benchmarks. |
+| **0.10+ — Interoperability & telemetry** | Planned | A documented embedding API and Cargo features for library hosts (proposed in [ADR 0005](docs/adr/0005-embedding-api-for-host-applications.md)), optional path-based URL routes, OpenTelemetry trace export, migration ergonomics for established proxy URL formats, and comparative benchmarks. |
 
 ## Non-goals
 
 Murklet is not a digital asset manager, browser image editor, image generation service, generic API gateway, mandatory distributed platform, or governance dashboard disguised as an image proxy.
+
+## Embedding in a Rust application
+
+Murklet can run inside another Rust service instead of as a separate proxy
+([ADR 0005](docs/adr/0005-embedding-api-for-host-applications.md)). Pick the
+features you need:
+
+| Feature | Default | Adds |
+| --- | --- | --- |
+| `cli` | yes | The `murklet` binary and its log subscriber |
+| `http-origin` | yes | The allowlisted HTTP(S) origin (`reqwest`) |
+| `s3` | yes | The S3-compatible origin (`reqwest`) |
+| `avif` | yes | AVIF encoding (`rav1e`, slow to compile and encode) |
+
+The binary and container enable all of them. A host that reads local files
+needs none:
+
+```toml
+murklet = { git = "https://github.com/guttenbergovitz/murklet", tag = "v0.10.0", default-features = false }
+```
+
+Without a feature, enabling its origin in the configuration fails at
+startup, requesting `f=avif` returns `415` and `Accept` negotiation skips
+AVIF. Metrics have no extra dependencies and are always compiled.
+
+Build the service from configuration text and serve variants from your own
+routes:
+
+```rust
+use axum::http::HeaderMap;
+use murklet::{Murklet, policy::MurkletConfig};
+
+let config = MurkletConfig::from_toml_str(&std::fs::read_to_string("murklet.toml")?)?;
+let murklet = Murklet::from_config(&config)?;
+let _sweeper = murklet.spawn_eviction_sweep();
+
+// In a request handler: the response is the one `GET /load` returns.
+let response = murklet
+    .load("url=media/harbour.png&preset=card&gravity=fp:0.3:0.6", &request_headers)
+    .await;
+
+// After replacing or deleting an original:
+murklet.purge("media/harbour.png").await?;
+```
+
+`Murklet`, `BuildError` and `CacheOperationError` are the stable host
+surface; the other public modules may change in minor releases. Hosts that
+add a per-image focal point to presets should keep Murklet behind their own
+routes and leave `presets_only` off, because it also forbids `gravity`.
 
 ## Quickstart
 

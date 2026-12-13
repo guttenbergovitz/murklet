@@ -1,6 +1,6 @@
 [package]
 name = "murklet"
-version = "0.9.7"
+version = "0.10.0"
 edition = "2024"
 rust-version = "1.88"
 description = "Image proxy and on-demand image transformation service."
@@ -9,21 +9,39 @@ repository = "https://github.com/guttenbergovitz/murklet"
 readme = "README.md"
 publish = false
 
+[features]
+# The binary and container use every feature. Library hosts can disable
+# defaults and pick what they need (ADR 0005).
+default = ["cli", "http-origin", "s3", "avif"]
+# Command-line binary and its log subscriber.
+cli = ["dep:tracing-subscriber"]
+# Allowlisted HTTP(S) origin.
+http-origin = ["dep:reqwest"]
+# S3-compatible origin.
+s3 = ["dep:reqwest"]
+# AVIF encoding; slow to compile and to encode.
+avif = ["image/avif"]
+
+[[bin]]
+name = "murklet"
+path = "src/main.rs"
+required-features = ["cli"]
+
 [dependencies]
 axum = { version = "0.8", default-features = false, features = ["http1", "query", "tokio"] }
 blake3 = "1"
 bytes = "1"
 fast_image_resize = { version = "5", features = ["image"] }
 hmac = "0.12"
-image = { version = "0.25", default-features = false, features = ["avif", "jpeg", "png", "gif", "webp"] }
-reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "stream"] }
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "gif", "webp"] }
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "stream"], optional = true }
 serde = { version = "1", features = ["derive"] }
 sha2 = "0.10"
 subtle = "2"
 tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "signal", "sync"] }
 toml = "0.8"
 tracing = "0.1"
-tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt", "json"] }
+tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt", "json"], optional = true }
 url = "2"
 
 [dev-dependencies]

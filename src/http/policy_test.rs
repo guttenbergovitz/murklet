@@ -325,6 +325,8 @@ allowed_hosts = ["cdn.example.com"]
         .unwrap()
     }
 
+    // The case expects AVIF negotiation.
+    #[cfg(feature = "avif")]
     #[test]
     fn runs_passing_allow_and_deny_policy_test_cases() {
         let cfg = sample_config();

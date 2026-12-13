@@ -39,6 +39,8 @@ pub enum OriginError {
     BudgetExhausted,
     /// Unexpected I/O or transport failure while reading from the origin.
     Io(String),
+    /// The origin is configured but this build omits its Cargo feature.
+    FeatureDisabled(&'static str),
 }
 
 impl fmt::Display for OriginError {
@@ -58,6 +60,12 @@ impl fmt::Display for OriginError {
             Self::Timeout => f.write_str("upstream origin request timed out"),
             Self::NotFound => f.write_str("asset not found at origin"),
             Self::NotRegularFile => f.write_str("requested origin target is not a regular file"),
+            Self::FeatureDisabled(feature) => {
+                write!(
+                    f,
+                    "origin requires the '{feature}' Cargo feature, which this build omits"
+                )
+            }
             Self::PayloadTooLarge { size, max } => {
                 write!(
                     f,

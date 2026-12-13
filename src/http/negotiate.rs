@@ -61,7 +61,15 @@ pub fn negotiate_format_allowed(
 
     // Compare in preference order (AVIF > WebP > JPEG > PNG) so ties pick the more modern format.
     let candidates = [
-        (OutputFormat::Avif, avif_q.unwrap_or(0)),
+        // Builds without AVIF encoding never negotiate it.
+        (
+            OutputFormat::Avif,
+            if cfg!(feature = "avif") {
+                avif_q.unwrap_or(0)
+            } else {
+                0
+            },
+        ),
         (OutputFormat::Webp, webp_q.unwrap_or(0)),
         (OutputFormat::Jpeg, jpeg_q.unwrap_or(0)),
         (OutputFormat::Png, png_q.unwrap_or(0)),
@@ -129,7 +137,13 @@ mod tests {
     #[test]
     fn prefers_avif_then_webp_for_standard_browser_accept_headers() {
         let chrome = "image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8";
-        assert_eq!(negotiate_format(Some(chrome)), OutputFormat::Avif);
+        // Builds without AVIF encoding fall through to WebP.
+        let expected = if cfg!(feature = "avif") {
+            OutputFormat::Avif
+        } else {
+            OutputFormat::Webp
+        };
+        assert_eq!(negotiate_format(Some(chrome)), expected);
 
         let webp_only = "image/webp,image/png,image/svg+xml,image/*;q=0.8,*/*;q=0.5";
         assert_eq!(negotiate_format(Some(webp_only)), OutputFormat::Webp);

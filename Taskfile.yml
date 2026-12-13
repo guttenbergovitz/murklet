@@ -48,6 +48,13 @@ tasks:
       - doc
       - test
 
+  check:features:
+    desc: Lint and test the minimal and CLI-only feature sets used by library hosts
+    cmds:
+      - cargo clippy --all-targets --locked --no-default-features -- -D warnings
+      - cargo test --locked --no-default-features
+      - cargo clippy --all-targets --locked --no-default-features --features cli -- -D warnings
+
   doc:
     desc: Build API documentation and fail on broken intra-doc links
     env:

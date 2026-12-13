@@ -75,6 +75,7 @@ impl From<OriginError> for HttpError {
                 retry_after_secs: 2,
             },
             OriginError::InvalidRoot(_) | OriginError::Io(_) => Self::Internal,
+            OriginError::FeatureDisabled(_) => Self::NotImplemented(err.to_string()),
         }
     }
 }

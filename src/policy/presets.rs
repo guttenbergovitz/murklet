@@ -189,6 +189,11 @@ impl PresetRegistry {
         self.presets.get(name)
     }
 
+    /// Iterates over configured preset names in sorted order.
+    pub fn names(&self) -> impl Iterator<Item = &str> {
+        self.presets.keys().map(String::as_str)
+    }
+
     /// Returns the number of configured presets.
     #[must_use]
     pub fn len(&self) -> usize {
