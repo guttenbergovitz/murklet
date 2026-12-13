@@ -6,15 +6,18 @@ use fast_image_resize::images::Image;
 use fast_image_resize::{
     FilterType as FirFilterType, PixelType, ResizeAlg, ResizeOptions, Resizer,
 };
+#[cfg(feature = "avif")]
 use image::codecs::avif::AvifEncoder;
 use image::codecs::gif::GifDecoder;
 use image::codecs::jpeg::JpegEncoder;
 use image::codecs::webp::WebPDecoder;
 use image::metadata::Orientation;
 use image::{
-    AnimationDecoder, DynamicImage, ExtendedColorType, ImageDecoder, ImageEncoder, ImageFormat,
-    ImageReader, Limits, RgbImage, RgbaImage,
+    AnimationDecoder, DynamicImage, ImageDecoder, ImageFormat, ImageReader, Limits, RgbImage,
+    RgbaImage,
 };
+#[cfg(feature = "avif")]
+use image::{ExtendedColorType, ImageEncoder};
 
 use crate::domain::{
     BackgroundColour, Duotone, Flip, ImageDimensions, ImageFilters, OutputFormat, ResizeFilter,
@@ -25,6 +28,7 @@ use crate::engine::limits::{AnimationPolicy, EngineLimits};
 use crate::engine::watermark::apply_watermark;
 
 /// Default `rav1e` speed preset (`1..=10`; higher is faster) tuned for on-demand HTTP delivery.
+#[cfg(feature = "avif")]
 const DEFAULT_AVIF_SPEED: u8 = 8;
 
 /// Encoded output and metadata returned by [`transform`].
@@ -646,6 +650,11 @@ fn encode_image(image: DynamicImage, spec: &TransformSpec) -> Result<Vec<u8>, En
                 .write_to(&mut Cursor::new(&mut output), ImageFormat::WebP)
                 .map_err(|err| EngineError::EncodeFailed(err.to_string()))?;
         }
+        #[cfg(not(feature = "avif"))]
+        OutputFormat::Avif => {
+            return Err(EngineError::UnsupportedOutputFormat(OutputFormat::Avif));
+        }
+        #[cfg(feature = "avif")]
         OutputFormat::Avif => {
             let rgba = image.into_rgba8();
             let encoder = AvifEncoder::new_with_speed_quality(
@@ -728,6 +737,7 @@ mod tests {
         assert_eq!(result, Err(EngineError::UnsupportedInputFormat));
     }
 
+    #[cfg(feature = "avif")]
     #[test]
     fn encodes_avif_with_valid_iso_bmff_container_signature() {
         let png = make_png(16, 16);

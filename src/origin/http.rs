@@ -1,21 +1,33 @@
 //! Hardened HTTP(S) origin adapter with allowlist enforcement, DNS pinning,
 //! manual redirect validation, timeouts, and bounded streaming reads.
 
+#[cfg(feature = "http-origin")]
 use std::error::Error;
+#[cfg(feature = "http-origin")]
 use std::fmt;
+#[cfg(feature = "http-origin")]
 use std::net::SocketAddr;
+#[cfg(feature = "http-origin")]
 use std::sync::Arc;
 use std::time::Duration;
 
+#[cfg(feature = "http-origin")]
 use reqwest::Client;
+#[cfg(feature = "http-origin")]
 use reqwest::dns::{Addrs, Name, Resolve, Resolving};
+#[cfg(feature = "http-origin")]
 use reqwest::header::LOCATION;
+#[cfg(feature = "http-origin")]
 use reqwest::redirect::Policy;
 
+#[cfg(feature = "http-origin")]
 use crate::origin::budget::ByteReservation;
 use crate::origin::error::OriginError;
+#[cfg(feature = "http-origin")]
 use crate::origin::local::FetchedImage;
-use crate::origin::ssrf::{HostAllowlist, is_forbidden_ip, validate_remote_url};
+use crate::origin::ssrf::HostAllowlist;
+#[cfg(feature = "http-origin")]
+use crate::origin::ssrf::{is_forbidden_ip, validate_remote_url};
 
 /// Default total upstream HTTP fetch timeout (15 seconds).
 pub const DEFAULT_FETCH_TIMEOUT: Duration = Duration::from_secs(15);
@@ -40,6 +52,7 @@ pub struct HttpOriginConfig {
     /// Maximum number of HTTP redirects to follow (each hop is re-validated).
     pub max_redirects: u8,
     #[cfg(test)]
+    #[cfg_attr(not(feature = "http-origin"), allow(dead_code))]
     allow_private_ips_for_testing: bool,
 }
 
@@ -60,24 +73,29 @@ impl HttpOriginConfig {
 }
 
 /// Marker error emitted by [`SafeDnsResolver`] when DNS resolves to a forbidden IP.
+#[cfg(feature = "http-origin")]
 #[derive(Debug)]
 struct ForbiddenIpResolutionError;
 
+#[cfg(feature = "http-origin")]
 impl fmt::Display for ForbiddenIpResolutionError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str("resolved IP address is forbidden by SSRF policy")
     }
 }
 
+#[cfg(feature = "http-origin")]
 impl Error for ForbiddenIpResolutionError {}
 
 /// DNS resolver that validates every resolved IP against SSRF rules and hands
 /// the validated addresses directly to `reqwest` so no second lookup occurs.
+#[cfg(feature = "http-origin")]
 #[derive(Debug)]
 struct SafeDnsResolver {
     enforce_ip_block: bool,
 }
 
+#[cfg(feature = "http-origin")]
 impl Resolve for SafeDnsResolver {
     fn resolve(&self, name: Name) -> Resolving {
         let host = name.as_str().to_owned();
@@ -108,6 +126,7 @@ impl Resolve for SafeDnsResolver {
 
 /// Origin adapter fetching images over HTTP(S) from explicitly allowlisted hosts
 /// with SSRF defences across DNS resolution and redirects.
+#[cfg(feature = "http-origin")]
 #[derive(Debug, Clone)]
 pub struct HttpOrigin {
     client: Client,
@@ -117,6 +136,7 @@ pub struct HttpOrigin {
     enforce_ip_block: bool,
 }
 
+#[cfg(feature = "http-origin")]
 impl HttpOrigin {
     /// Constructs a new HTTP(S) origin adapter with a pinned SSRF-safe DNS resolver
     /// and automatic redirects disabled.
@@ -294,6 +314,40 @@ impl HttpOrigin {
     }
 }
 
+/// Placeholder used when Murklet is built without the `http-origin` feature.
+/// It cannot be constructed, so code that handles remote origins still
+/// compiles and an enabled `[origins.http]` fails at startup instead.
+#[cfg(not(feature = "http-origin"))]
+#[derive(Debug, Clone)]
+pub enum HttpOrigin {}
+
+#[cfg(not(feature = "http-origin"))]
+impl HttpOrigin {
+    /// Always fails: this build has no HTTP(S) client.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`OriginError::FeatureDisabled`].
+    pub fn new(_config: HttpOriginConfig) -> Result<Self, OriginError> {
+        Err(OriginError::FeatureDisabled("http-origin"))
+    }
+
+    /// Unreachable: no value of this type exists.
+    ///
+    /// # Errors
+    ///
+    /// Never returns.
+    #[allow(clippy::unused_async)]
+    pub async fn fetch_with_budget(
+        &self,
+        _raw_url: &str,
+        _reservation: &mut crate::origin::budget::ByteReservation,
+    ) -> Result<crate::origin::local::FetchedImage, OriginError> {
+        match *self {}
+    }
+}
+
+#[cfg(feature = "http-origin")]
 fn map_reqwest_error(err: &reqwest::Error) -> OriginError {
     if err.is_timeout() {
         return OriginError::Timeout;
@@ -306,6 +360,7 @@ fn map_reqwest_error(err: &reqwest::Error) -> OriginError {
     OriginError::Io("upstream HTTP request failed".to_owned())
 }
 
+#[cfg(feature = "http-origin")]
 fn contains_forbidden_ip_error(err: &(dyn Error + 'static)) -> bool {
     let mut current = Some(err);
     while let Some(source) = current {
@@ -318,6 +373,7 @@ fn contains_forbidden_ip_error(err: &(dyn Error + 'static)) -> bool {
 }
 
 #[cfg(test)]
+#[cfg(feature = "http-origin")]
 mod tests {
     use axum::Router;
     use axum::http::StatusCode;

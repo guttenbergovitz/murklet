@@ -221,8 +221,29 @@ Murklet is not a digital asset manager, browser image editor, image generation s
 ## Embedding in a Rust application
 
 Murklet can run inside another Rust service instead of as a separate proxy
-([ADR 0005](docs/adr/0005-embedding-api-for-host-applications.md)). Build the
-service from configuration text and serve variants from your own routes:
+([ADR 0005](docs/adr/0005-embedding-api-for-host-applications.md)). Pick the
+features you need:
+
+| Feature | Default | Adds |
+| --- | --- | --- |
+| `cli` | yes | The `murklet` binary and its log subscriber |
+| `http-origin` | yes | The allowlisted HTTP(S) origin (`reqwest`) |
+| `s3` | yes | The S3-compatible origin (`reqwest`) |
+| `avif` | yes | AVIF encoding (`rav1e`, slow to compile and encode) |
+
+The binary and container enable all of them. A host that reads local files
+needs none:
+
+```toml
+murklet = { git = "https://github.com/guttenbergovitz/murklet", tag = "vX.Y.Z", default-features = false }
+```
+
+Without a feature, enabling its origin in the configuration fails at
+startup, requesting `f=avif` returns `415` and `Accept` negotiation skips
+AVIF. Metrics have no extra dependencies and are always compiled.
+
+Build the service from configuration text and serve variants from your own
+routes:
 
 ```rust
 use axum::http::HeaderMap;

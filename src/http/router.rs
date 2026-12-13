@@ -808,6 +808,8 @@ mod tests {
         assert_eq!(valid_response.status(), StatusCode::OK);
     }
 
+    // The case expects AVIF negotiation.
+    #[cfg(feature = "avif")]
     #[tokio::test]
     async fn load_negotiates_format_via_accept_header_with_vary_and_separate_cache_keys() {
         let fixture = TestFixture::new("negotiate");
