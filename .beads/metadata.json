@@ -1,0 +1,7 @@
+{
+  "database": "dolt",
+  "backend": "dolt",
+  "dolt_mode": "embedded",
+  "dolt_database": "murklet",
+  "project_id": "00959986-88e5-43e4-8f96-eef18fee7047"
+}
