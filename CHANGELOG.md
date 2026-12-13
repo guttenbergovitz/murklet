@@ -6,6 +6,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-13
+
 ### Added
 
 - **Embedding facade (`src/service.rs`, `tests/embedding.rs`, ADR 0005):** `Murklet::from_config` builds the complete service; `load` serves a raw `/load` query with request headers and returns the route's response, including `304` and `503` with `Retry-After`; `purge`, `cleanup`, `preset_names`, `router` and `spawn_eviction_sweep` cover the other host needs. The binary now uses the same constructor. The facade and the types it names are the stable host surface; other modules may change in minor releases.
