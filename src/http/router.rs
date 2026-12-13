@@ -67,10 +67,29 @@ async fn load_handler(
     State(state): State<Arc<AppState>>,
     uri: Uri,
     headers: HeaderMap,
-    Query(raw_query): Query<RawLoadQuery>,
 ) -> Response {
+    serve_load(&state, uri.query().unwrap_or(""), &headers).await
+}
+
+/// Serves one `GET /load` request from its raw query string and request
+/// headers, exactly as the HTTP route does: signature check, policy,
+/// negotiation, cache lookup, transformation and conditional response.
+///
+/// Embedding hosts reach this through [`crate::service::Murklet::load`].
+pub async fn serve_load(state: &Arc<AppState>, query: &str, headers: &HeaderMap) -> Response {
     let started = Instant::now();
-    match handle_load_inner(&state, &uri, &headers, raw_query, started).await {
+    let parsed = Uri::try_from(format!("/load?{query}"))
+        .map_err(|_| HttpError::BadRequest("invalid query string".to_owned()))
+        .and_then(|uri| {
+            Query::<RawLoadQuery>::try_from_uri(&uri)
+                .map(|Query(raw)| (uri, raw))
+                .map_err(|rejection| HttpError::BadRequest(rejection.body_text()))
+        });
+    let result = match parsed {
+        Ok((uri, raw_query)) => handle_load_inner(state, &uri, headers, raw_query, started).await,
+        Err(err) => Err(err),
+    };
+    match result {
         Ok(response) => response,
         Err(err) => {
             let response = err.into_response();

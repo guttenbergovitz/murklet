@@ -4,6 +4,17 @@ All notable changes to Murklet are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- **Embedding facade (`src/service.rs`, `tests/embedding.rs`, ADR 0005):** `Murklet::from_config` builds the complete service; `load` serves a raw `/load` query with request headers and returns the route's response, including `304` and `503` with `Retry-After`; `purge`, `cleanup`, `preset_names`, `router` and `spawn_eviction_sweep` cover the other host needs. The binary now uses the same constructor. The facade and the types it names are the stable host surface; other modules may change in minor releases.
+- **`PresetRegistry::names`:** lists configured preset names.
+
+### Changed
+
+- **Router (`src/http/router.rs`):** `GET /load` delegates to the new `http::serve_load`, so the route and embedding hosts share one code path. Malformed query strings still return `400`.
+
 ## [0.9.7] - 2026-11-22
 
 ### Added

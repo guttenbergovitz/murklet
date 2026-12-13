@@ -2,7 +2,7 @@
 
 ## Status
 
-Proposed
+Accepted
 
 ## Context
 
@@ -39,11 +39,17 @@ features.
 
 - A constructor that builds the complete service from `MurkletConfig`,
   replacing the wiring in `main.rs`, which then uses it too.
-- Operations a host needs without HTTP routing: load a variant from a
-  parsed request (returning the body, content type, ETag and cache
-  headers, or a typed error that maps to 304, 404, 413 or 503), purge one
-  source and clean the cache, and list the configured preset names.
-- `build_router` remains for hosts that nest Murklet's routes directly.
+- Operations a host needs without HTTP routing: load a variant from a raw
+  `/load` query string and the request headers, returning the same HTTP
+  response as the route (image with `ETag`, `Cache-Control` and `Vary`,
+  `304`, or an error status such as `400`, `404`, `413` or `503` with
+  `Retry-After`) so a host can return it unchanged; purge one source; clean
+  the cache; list the configured preset names; and start the eviction
+  sweep.
+- `router()` remains for hosts that nest Murklet's routes directly.
+- `presets_only` also forbids explicit `gravity`, so a host that adds a
+  per-image focal point to a preset should not expose Murklet directly and
+  leaves `presets_only` off.
 - Features for the CLI and log subscriber, the HTTP origin, the S3 origin,
   metrics and AVIF. The binary and the published image enable all of them;
   a library host enables what it uses.
